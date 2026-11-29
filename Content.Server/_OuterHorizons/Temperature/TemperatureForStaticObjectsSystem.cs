@@ -659,7 +659,7 @@ public sealed class GridTemperatureContainer
             }
         }
 
-        return wall.AnchoredNeighborCount >= 4;
+        return wall.AnchoredNeighborCount >= 5;
     }
     public void TransferAtmoHeat(EntityUid uid, TemperatureComponent temp, Vector2i wallPosition, EntityUid grid, EntityUid mapid, TemperatureTransfererComponent ttc, TransformComponent xform, TransformComponent? gridXform, MapGridComponent mapGrid, float frameTime, SharedMapSystem _mapSystem, IEntityManager _entityManager, TemperatureSystem _temperature, AtmosphereSystem _atmosphere, TimeSpan _timing)
     {
