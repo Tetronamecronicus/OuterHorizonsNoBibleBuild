@@ -71,7 +71,7 @@
 # full window / reinforced direction window
 - type: entity
   abstract: true
-  parent: BaseStructureHealth
+  parent: [BaseStructureHealth, BaseGlassTemperatureTransferer]
   id: StructureHealthBarrier
   components:
   - type: Destructible
@@ -83,7 +83,7 @@
 # reinforced full window / deployable security barrier / girder
 - type: entity
   abstract: true
-  parent: BaseStructureHealth
+  parent: [BaseStructureHealth, BaseGlassTemperatureTransferer]
   id: StructureHealthBarrierStrong
   components:
   - type: Destructible

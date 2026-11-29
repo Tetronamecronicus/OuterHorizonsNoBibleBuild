@@ -2,7 +2,7 @@
 # You probably want to inherit from Airlock rather than this
 - type: entity
   abstract: true
-  parent: BaseStructure
+  parent: [BaseStructure, BaseDoorTemperatureTransferer]
   id: BaseAirlockIndestructible
   name: airlock
   description: It opens, it closes, and maybe crushes you.
@@ -63,6 +63,7 @@
     key: doors
   - type: AnimationPlayer
   - type: Physics
+    fixturesMass: 100
   - type: Fixtures
     fixtures:
       fix1:

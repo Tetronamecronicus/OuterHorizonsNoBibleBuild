@@ -1,0 +1,119 @@
+- type: entity
+  abstract: true
+  id: BaseTemperatureTransferer
+  name: base temp transferer
+  description: transfers temperature through airtight objects
+  components:
+  - type: Appearance
+  - type: Temperature
+    thermalConductivity: 50
+    temperature: 293.15
+    specificHeat: 500
+  - type: TemperatureTransferer
+
+- type: entity
+  abstract: true
+  parent: BaseTemperatureTransferer
+  id: BaseSteelTemperatureTransferer
+  name: base temp transferer for steel
+  description: transfers temperature through airtight objects. steel preset
+  components:
+  - type: Temperature
+    thermalConductivity: 50
+    temperature: 293.15
+    specificHeat: 500
+  - type: TemperatureTransferer
+    glowtempmult: 1
+    tc: 0.5
+
+- type: entity
+  abstract: true
+  parent: BaseTemperatureTransferer
+  id: BaseTungstenTemperatureTransferer
+  name: base temp transferer for tungsten
+  description: transfers temperature through airtight objects. tungsten preset
+  components:
+  - type: Temperature
+    thermalConductivity: 170
+    temperature: 293.15
+    specificHeat: 150
+  - type: TemperatureTransferer
+    glowtempmult: 2
+    tc: 0.4
+
+- type: entity
+  abstract: true
+  parent: BaseTemperatureTransferer
+  id: BaseCopperTemperatureTransferer
+  name: base temp transferer for Copper
+  description: transfers temperature through airtight objects. copper preset
+  components:
+  - type: Temperature
+    thermalConductivity: 400
+    temperature: 293.15
+    specificHeat: 400
+  - type: TemperatureTransferer
+    glowtempmult: 0.5
+    tc: 2
+
+- type: entity
+  abstract: true
+  parent: BaseTemperatureTransferer
+  id: BaseSilverTemperatureTransferer
+  name: base temp transferer for Silver
+  description: transfers temperature through airtight objects. silver preset
+  components:
+  - type: Temperature
+    thermalConductivity: 450
+    temperature: 293.15
+    specificHeat: 230
+  - type: TemperatureTransferer
+    glowtempmult: 0.5
+    tc: 2
+
+- type: entity
+  abstract: true
+  parent: BaseCopperTemperatureTransferer
+  id: BaseCopperTemperatureTransfererIsolatedWire
+  name: base temp transferer for copper isolated wire
+  description: transfers temperature through airtight objects. copper isolated wire
+  components:
+  - type: TemperatureTransferer
+    tc: 0.001
+    tags:
+    - base
+    - isolatedWire
+    tagsmults:
+      isolatedWire: 10000
+
+- type: entity
+  abstract: true
+  parent: BaseTemperatureTransferer
+  id: BaseGlassTemperatureTransferer
+  name: base temp transferer for glass
+  description: transfers temperature through airtight objects. glass preset
+  components:
+  - type: Temperature
+    thermalConductivity: 2
+    temperature: 293.15
+    specificHeat: 750
+    massOverride: 100
+  - type: TemperatureTransferer
+    glowtempmult: 0.8
+    tc: 2
+
+- type: entity
+  abstract: true
+  parent: BaseTemperatureTransferer
+  id: BaseDoorTemperatureTransferer
+  name: base temp transferer for door
+  description: transfers temperature through airtight objects. door preset
+  components:
+  - type: Temperature
+    thermalConductivity: 25
+    temperature: 293.15
+    specificHeat: 500
+    massOverride: 100
+  - type: TemperatureTransferer
+    glowtempmult: 0.8
+    tc: 1

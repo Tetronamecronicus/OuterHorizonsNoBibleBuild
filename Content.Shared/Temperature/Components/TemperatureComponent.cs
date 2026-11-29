@@ -1,6 +1,7 @@
 using Content.Shared.Atmos;
 using Content.Shared.Temperature.HeatContainer;
 using Content.Shared.Temperature.Systems;
+using Robust.Shared.GameStates;
 
 namespace Content.Shared.Temperature.Components;
 
@@ -23,6 +24,10 @@ public sealed partial class TemperatureComponent : Component, IHeatContainer
 
     [DataField]
     public float Temperature { get; set; } = Atmospherics.T20C;
+
+    [DataField("massOverride")]
+    public float? MassOverride = null;
+
 
     /// <summary>
     /// Thermal Conductivity in W/(K*m^2).
