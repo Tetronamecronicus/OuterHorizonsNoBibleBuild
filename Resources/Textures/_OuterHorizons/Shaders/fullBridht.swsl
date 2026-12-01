@@ -1,0 +1,13 @@
+light_mode unshaded;
+
+//uniform highp vec4 thermalColor;
+
+void fragment()
+{
+    //COLOR = zTexture(UV);
+    vec4 tex = zTexture(UV);
+    //COLOR = vec4(0.0,tex.b,0.0,tex.a);
+    //highp vec4 tex = zTexture(UV);
+    highp float c = pow((tex.r + tex.g + tex.b) / 1.0 + 0.66, 3.0);
+    COLOR = vec4(vec3(0.3+c), tex.a);// * thermalColor;
+}

@@ -24,5 +24,8 @@ public sealed partial class TemperatureTransfererComponent : Component
 
     [DataField]
     public Dictionary<string, float> tagsmults= new();
+
+    [DataField("icmult")]
+    public float Infraredligtmult = 1;
 }
 

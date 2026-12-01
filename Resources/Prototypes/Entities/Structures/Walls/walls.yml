@@ -68,6 +68,18 @@
 - type: entity
   abstract: true
   parent: BaseStructureWall
+  id: BaseWallNoOccluder
+  components:
+  - type: PlacementReplacement
+    key: walls
+  - type: StructureAlignerPylon
+    pylons:
+    - Door
+    - Firelock
+
+- type: entity
+  abstract: true
+  parent: BaseStructureWall
   id: WallDiagonalBase
   suffix: Diagonal
   components:
@@ -1018,6 +1030,62 @@
       - grilles
       - doors
       base: wall
+
+
+- type: entity
+  parent: [ BaseWall, StructureHealthWall ]
+  id: WallSolidNoIconSmooth
+  name: solid wall
+  components:
+  - type: Sprite
+    sprite: Structures/Walls/solid.rsi
+  - type: WallReplacementMarker
+  - type: Construction
+    graph: Girder
+    node: wall
+  - type: Icon
+    sprite: Structures/Walls/solid.rsi
+  - type: RCDDeconstructable
+    cost: 6
+    delay: 8
+    fx: EffectRCDDeconstruct8
+  - type: Damageable
+    damageModifierSet: SteelStaticMod
+  - type: Destructible
+    thresholds:
+    - trigger: *DamageWallNormal
+      behaviors:
+      - *ChangeNodeGirder
+      - *SoundMetalSlam
+      - *SpawnSteel
+
+- type: entity
+  parent: [ BaseWallNoOccluder, StructureHealthWall ]
+  id: WallSolidNoIconSmoothNoOccluder
+  name: solid wall
+  components:
+  - type: Sprite
+    sprite: Structures/Walls/solid.rsi
+  - type: WallReplacementMarker
+  - type: Construction
+    graph: Girder
+    node: wall
+  - type: Icon
+    sprite: Structures/Walls/solid.rsi
+  - type: RCDDeconstructable
+    cost: 6
+    delay: 8
+    fx: EffectRCDDeconstruct8
+  - type: Damageable
+    damageModifierSet: SteelStaticMod
+  - type: Destructible
+    thresholds:
+    - trigger: *DamageWallNormal
+      behaviors:
+      - *ChangeNodeGirder
+      - *SoundMetalSlam
+      - *SpawnSteel
+
 
 - type: entity
   parent: [ WallDiagonalBase, StructureHealthWall ]

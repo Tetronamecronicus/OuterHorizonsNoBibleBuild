@@ -117,3 +117,17 @@
   - type: TemperatureTransferer
     glowtempmult: 0.8
     tc: 1
+
+- type: entity
+  abstract: true
+  parent: BaseCopperTemperatureTransferer
+  id: BaseRadiatorTemperatureTransferer
+  name: base temp transferer for Radiators
+  description: transfers temperature through airtight objects. Radiators
+  components:
+  - type: TemperatureTransferer
+    tc: 1
+    icmult: 10
+    tags:
+    - base
+    - isolatedWire

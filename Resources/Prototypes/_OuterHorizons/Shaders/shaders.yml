@@ -14,3 +14,10 @@
     FalloffStrength: 0.25
     FalloffPow: 3.0
     HDR: 1.5
+
+
+- type: shader
+  id: ThermalSilhouette
+  kind: source
+  path: "/Textures/_OuterHorizons/Shaders/fullBridht.swsl"
+  light_mode: unshaded

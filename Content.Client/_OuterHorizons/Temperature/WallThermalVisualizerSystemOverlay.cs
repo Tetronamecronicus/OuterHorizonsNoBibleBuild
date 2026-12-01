@@ -10,6 +10,9 @@ using Content.Client.Stylesheets.Fonts;
 using Content.Shared.Temperature.Components;
 using Content.Client.Atmos.EntitySystems;
 using Content.Client.Atmos.Overlays;
+using Robust.Shared.Utility;
+using Robust.Shared.Graphics.RSI;
+using Robust.Client.Utility;
 
 
 
@@ -26,19 +29,21 @@ public sealed partial class WallThermalVisualizerSystem : EntitySystem
     [Dependency] private IResourceCache _resourceCache = default!;
     [Dependency] private IEyeManager _eye = default!;
     [Dependency] private AtmosDebugOverlaySystem _atmosDeb = default!;
+    [Dependency] private SpriteSystem _spriteSystem = default!;
 
     private WallThermalVisualizerSystemOverlay? _overlay;
-    private WallThermalVisualizerSystemDebugOverlay? _debugOverlay;
+    //private WallThermalVisualizerSystemDebugOverlay? _debugOverlay;
 
 
     public override void Initialize()
     {
         base.Initialize();
-        _overlay = new WallThermalVisualizerSystemOverlay(_entMan, _appearance, _eye, _transform, _resourceCache, _protoman);
+        _overlay = new WallThermalVisualizerSystemOverlay(_entMan, _appearance, _eye, _transform, _resourceCache, _protoman, _spriteSystem);
         _overlayManager.AddOverlay(_overlay);
-        _debugOverlay = new WallThermalVisualizerSystemDebugOverlay(_entMan, _appearance, _eye, _transform, _resourceCache, _protoman);
-        _overlayManager.AddOverlay(_debugOverlay);
+        //_debugOverlay = new WallThermalVisualizerSystemDebugOverlay(_entMan, _appearance, _eye, _transform, _resourceCache, _protoman);
+        //_overlayManager.AddOverlay(_debugOverlay);
     }
+    /*
     public override void Update(float frameTime)
     {
         base.Update(frameTime);
@@ -53,7 +58,7 @@ public sealed partial class WallThermalVisualizerSystem : EntitySystem
             _overlayManager.AddOverlay(_debugOverlay);
         }
     }
-
+    */
 
     public override void Shutdown()
     {
@@ -67,20 +72,24 @@ public sealed partial class WallThermalVisualizerSystemOverlay : Overlay
 {
     private IEntityManager _entMan;
     private SharedAppearanceSystem _appearance;
-    private IEyeManager  _eye;
+    private IEyeManager _eye;
     private SharedTransformSystem _transform;
-    private static readonly ProtoId<ShaderPrototype> UnshadedShader = "unshaded";
+    private SpriteSystem _spriteSystem;
+    private static readonly ProtoId<ShaderPrototype> UnshadedShader = "ThermalSilhouette";
+    private IResourceCache _resourceCache;
     private readonly ShaderInstance _shader;
     private readonly Font _font;
     private bool debug = true;
     public override OverlaySpace Space => OverlaySpace.WorldSpaceBelowFOV;
-    public WallThermalVisualizerSystemOverlay(IEntityManager entm, SharedAppearanceSystem shra, IEyeManager  eye, SharedTransformSystem shta, IResourceCache resourceCache, IPrototypeManager proto)
+    public WallThermalVisualizerSystemOverlay(IEntityManager entm, SharedAppearanceSystem shra, IEyeManager  eye, SharedTransformSystem shta, IResourceCache resourceCache, IPrototypeManager proto, SpriteSystem spriteSystem)
     {
         _entMan = entm;
         _appearance = shra;
         _transform = shta;
         _eye = eye;
-        _shader = proto.Index(UnshadedShader).Instance();
+        _spriteSystem = spriteSystem;
+        _resourceCache = resourceCache;
+        _shader = proto.Index(UnshadedShader).InstanceUnique();
         var fontStack = new NotoFontFamilyStack(resourceCache);
         _font = fontStack.GetFont(10);
     }
@@ -100,36 +109,101 @@ public sealed partial class WallThermalVisualizerSystemOverlay : Overlay
                 continue;
             if (xform.MapID != args.MapId)
                 continue;
+            if (!_entMan.TryGetComponent(uid, out SpriteComponent? sprite))
+                continue;
+
+            // Получаем текстуру первого слоя (Frame0)
+
             var (worldPos, worldRot) = _transform.GetWorldPositionRotation(xform);
 
             // Отсекаем стены, которые находятся за пределами экрана игрока (для высокого FPS)
             if (!worldBounds.Enlarged(1.1f).Contains(worldPos))
                 continue;
             // Проверяем, есть ли у сущности данные о нагреве и больше ли они 0
-            if (!_appearance.TryGetData<float>(uid, WallThermalVisuals.HeatRatio, out var ratio, appearance) || ratio <= 0.01f)
+            if (!_appearance.TryGetData<float>(uid, WallThermalVisuals.HeatRatio, out var ratio, appearance) || ratio <= 0.001f)
                 continue;
 
-
-
-            // Цвет раскаления: от тускло-красного (при 0.01) до ярко-оранжевого (при 1.0)
             var baseColor = GetThermalGlowColor(ratio);
-
-            // Прозрачность до 0.55, чтобы была видна текстура самой стены под свечением
             var alpha = MathHelper.Lerp(0.12f, 0.9f, MathF.Pow(ratio, 0.25f));
             var drawColor = baseColor.WithAlpha(alpha);
 
-            // Рисуем квадрат 1x1 тайл по центру стены с учетом поворота шаттла/грида
-            var box = Box2.CenteredAround(worldPos, Vector2.One);
-            var rotatedBox = new Box2Rotated(box, worldRot, worldPos);
+            bool drawed = false;
 
-            handle.DrawRect(rotatedBox, drawColor);
+            //sprite.DirectionOverride.
+            foreach (var ld in sprite.LayerData)
+            {
+
+                if (!ld.Visible)
+                    continue;
+
+                Texture? texture = ld.Texture;
+                bool directional = false;
+                if (texture == null && ld.ActualState != null)
+                {
+                    var d = _spriteSystem.LayerGetDirectionCount((SpriteComponent.Layer)ld);
+                    var dir = d switch
+                    {
+                        0 => RsiDirection.South,
+                        _ => ld.EffectiveDirection(xform.LocalRotation)
+                    };
+                    if (d != 0)
+                    {
+                        directional = true;
+                    }
+                    texture = ld.ActualState.GetFrame(dir, ld.AnimationFrame);
+                }
+
+                //if (texture == null && ld.ActualRsi != null && ld.ActualRsi.Path != null && ld.State!=null && ld.State.Name != null){
+                //    var resPath = ld.ActualRsi.Path;
+                //    if (_resourceCache.TryGetResource<RSIResource>(resPath, out var rsiResource))
+                //    {
+                //        if (rsiResource.RSI.TryGetState(ld.State, out var state))
+                //        {
+                //            texture = state.GetFrame(RsiDirection.South, 0);
+                //        }
+                //    }
+//
+//
+//
+                //    //texture = new SpriteSpecifier.Rsi(ld.ActualRsi.Path, ld.State.Name).RsiStateLike().GetFrame(RsiDirection.South,0);
+                //}
+
+
+                if (texture == null)
+                    continue;
+
+                var size = new Vector2(
+                    texture.Width / (float)EyeManager.PixelsPerMeter,
+                    texture.Height / (float)EyeManager.PixelsPerMeter);
+
+                var box = Box2.CenteredAround(worldPos, size);
+                Angle minrot = directional?xform.LocalRotation.GetDir().ToAngle():Angle.Zero;
+                Box2Rotated rotatedBox = new Box2Rotated(box, worldRot - minrot, worldPos);
+
+                //handle.DrawTexture(texture, worldPos, worldRot - minrot, drawColor);//
+                handle.DrawTextureRect(texture, rotatedBox, drawColor);
+                drawed = true;
+            }
+            // _shader.SetParameter("thermalColor", drawColor);
+            //_spriteSystem.RenderSprite((uid, sprite), handle, _eye.CurrentEye.Rotation, worldRot, worldPos);
+
+
+            if (drawed == false)
+            {
+
+                var boxNT = Box2.CenteredAround(worldPos, Vector2.One);
+                var rotatedBoxNT = new Box2Rotated(boxNT, worldRot, worldPos);
+
+                //handle.DrawRect(rotatedBoxNT, drawColor);
+
+            }
 
         }
 
         // Сбрасываем матрицу отрисовки после работы
+        handle.UseShader(null);
         handle.SetTransform(Matrix3x2.Identity);
     }
-
 
 
     private static readonly (float Stop, Color Color)[] ThermalGradientStops =
@@ -169,7 +243,7 @@ public sealed partial class WallThermalVisualizerSystemOverlay : Overlay
     }
 }
 
-
+/*
 
 public sealed partial class WallThermalVisualizerSystemDebugOverlay : Overlay
 {
@@ -231,3 +305,5 @@ public sealed partial class WallThermalVisualizerSystemDebugOverlay : Overlay
         handle.SetTransform(Matrix3x2.Identity);
     }
 }
+*/
+

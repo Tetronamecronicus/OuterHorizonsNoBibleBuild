@@ -101,13 +101,11 @@ public readonly struct ThermalNeighbor
 {
     public WallRuntime Wall { get; }
     public float EffectiveConductivity { get; }
-    public float EquivalentHeatCapacity { get; }
 
-    public ThermalNeighbor(WallRuntime wall, float effectiveConductivity, float equivalentHeatCapacity)
+    public ThermalNeighbor(WallRuntime wall, float effectiveConductivity)
     {
         Wall = wall;
         EffectiveConductivity = effectiveConductivity;
-        EquivalentHeatCapacity = equivalentHeatCapacity;
     }
 }
 
@@ -427,7 +425,7 @@ public sealed class GridTemperatureContainer
             ? 0f
             : (capA * capB) / (capA + capB);
 
-        return new ThermalNeighbor(to, effectiveConductivity, equivalentHeatCapacity);
+        return new ThermalNeighbor(to, effectiveConductivity);
     }
 
 
@@ -451,7 +449,7 @@ public sealed class GridTemperatureContainer
             if (deleteAt < _timing)
             {
                 float diff = MathF.Abs(temp.Temperature - lastTemp);
-                if (diff > 5f)
+                if (diff > 1f)
                 {
                     deleteAt = _timing + TimeSpan.FromSeconds(4 + (phase*2-1));
                     lastTemp = temp.Temperature;
@@ -502,7 +500,7 @@ public sealed class GridTemperatureContainer
                 if ((wallPosition.X + wallPosition.Y + _scanPhase) % 2 != 0)
                     continue;
 
-                float diff = NearbyAtmoHeat(uid, v.temp, v.xform, null, gridComponent, _mapSystem, _atmosphere);
+                float diff = NearbyAtmoHeat(uid, v.temp, wallPosition, v.xform, null, gridComponent, _mapSystem, _atmosphere);
 
                 if (diff > 100)
                 {
@@ -573,7 +571,7 @@ public sealed class GridTemperatureContainer
             var denominator = glowMax - glowMin;
             var ratio = denominator == 0f
                 ? 0f
-                : Math.Clamp((temp.Temperature - glowMin) / denominator, 0f, 1f);
+                : Math.Clamp((temp.Temperature - 273f - glowMin) / denominator, 0f, 1f);
             ratio = MathF.Round(ratio, 3);
 
             if (ratio != runtime.LastGlowRatio)
@@ -622,16 +620,18 @@ public sealed class GridTemperatureContainer
     {
         var temp = wall.Temp;
 
-        // No map/physics/ECS queries here: neighbors and their components are cached.
+        if (!float.IsFinite(frameTime) || frameTime <= 0f)
+            return wall.AnchoredNeighborCount >= 5;
+
         for (var i = 0; i < wall.Neighbors.Count; i++)
         {
             var connection = wall.Neighbors[i];
             var neighbor = connection.Wall;
 
-            // Defensive guard for the short interval before the next ownership
-            // reconciliation after a grid split/map transfer.
-            if (!neighbor.IsRegistered || !neighbor.Xform.Anchored ||
-                neighbor.Xform.GridUid != grid || neighbor.Xform.MapID != parentMap.mapid)
+            if (!neighbor.IsRegistered ||
+                !neighbor.Xform.Anchored ||
+                neighbor.Xform.GridUid != grid ||
+                neighbor.Xform.MapID != parentMap.mapid)
                 continue;
 
             var anch = neighbor.Uid;
@@ -639,14 +639,52 @@ public sealed class GridTemperatureContainer
             var attc = neighbor.TTC;
 
             var diff = temp.Temperature - atemp.Temperature;
-            if (MathF.Abs(diff) < 0.01f || connection.EquivalentHeatCapacity <= 0f)
+
+            if (!float.IsFinite(diff) || MathF.Abs(diff) < 0.01f)
                 continue;
 
-            var maxEnergy = diff * connection.EquivalentHeatCapacity;
-            var energy = Math.Clamp(
-                diff * connection.EffectiveConductivity * frameTime * 1000 * 2,
-                -MathF.Abs(maxEnergy),
-                MathF.Abs(maxEnergy));
+            // Актуальная теплоёмкость обоих объектов.
+            var capA = temp.HeatCapacity;
+            var capB = atemp.HeatCapacity;
+
+            if (!float.IsFinite(capA) ||
+                !float.IsFinite(capB) ||
+                capA <= 0f ||
+                capB <= 0f)
+                continue;
+
+            var conductivity = connection.EffectiveConductivity;
+
+            if (!float.IsFinite(conductivity) || conductivity <= 0f)
+                continue;
+
+            // Устойчивая формула эквивалентной теплоёмкости.
+            var minCap = MathF.Min(capA, capB);
+            var maxCap = MathF.Max(capA, capB);
+
+            var equivalentCapacity = minCap / (1f + minCap / maxCap);
+
+            // Максимальная энергия, необходимая для достижения
+            // температурного равновесия этой пары объектов.
+            var maxEnergy = Math.Abs((double) diff) * equivalentCapacity;
+
+            // Запрашиваемая энергия теплообмена.
+            var requestedEnergy =
+                (double) diff * conductivity * frameTime * 2000d;
+
+            if (double.IsNaN(requestedEnergy) ||
+                double.IsNaN(maxEnergy) ||
+                maxEnergy <= 0d)
+                continue;
+
+            // Не позволяем объектам перескочить через равновесие.
+            var energy = (float) Math.Clamp(
+                requestedEnergy,
+                -maxEnergy,
+                maxEnergy);
+
+            if (!float.IsFinite(energy) || energy == 0f)
+                continue;
 
             HeatContainerHelpers.AddHeat(ref temp, -energy);
             HeatContainerHelpers.AddHeat(ref atemp, energy);
@@ -670,15 +708,20 @@ public sealed class GridTemperatureContainer
         {
             var dir = (AtmosDirection)(1 << i);
             Vector2i neighborAtmoPosition = wallPosition.Offset(dir);
-            if (!_mapSystem.TryGetTile(mapGrid,neighborAtmoPosition, out Tile tile)) continue;
-            if (!tile.IsEmpty){
-
-
-                GasMixture? at = _atmosphere.GetTileMixture(grid, mapid, neighborAtmoPosition, excite: false);
+            _mapSystem.TryGetTile(mapGrid, neighborAtmoPosition, out Tile tile);
+            bool considerSpace = false;
+            considerSpace = tile.IsEmpty;
+            GasMixture? at = null;
+            if (!considerSpace)
+            {
+                at = _atmosphere.GetTileMixture(grid, mapid, neighborAtmoPosition, excite: false);
+                considerSpace = at == null || at.TotalMoles < 0.5f;
+            }
+            if (!considerSpace){
                 if (at == null || at.Immutable || at.TotalMoles < 5)
                     continue;
 
-                var diff = temp.Temperature - at.Temperature;
+                var diff = temp.Temperature - at.Temperature;//MathF.Pow(MathF.Abs(temp.Temperature - at.Temperature),0.9f) * ((temp.Temperature - at.Temperature)>=0?1:-1);
                 if (MathF.Abs(diff) < 0.01f)
                     continue;
 
@@ -700,37 +743,42 @@ public sealed class GridTemperatureContainer
 
                 var maxEnergy = diff * (wallCap * molarHeat) / (wallCap + molarHeat);
 
-                var energy = Math.Clamp(diff * temp.ThermalConductivity * ttc.ThermalConductivity * frameTime * 10 * 2, -MathF.Abs(maxEnergy), MathF.Abs(maxEnergy));
+                var energy = Math.Clamp(diff * temp.ThermalConductivity * ttc.ThermalConductivity * ttc.Infraredligtmult * frameTime * 10 * 2, -MathF.Abs(maxEnergy), MathF.Abs(maxEnergy));
 
                 HeatContainerHelpers.AddHeat(ref temp, -energy);
                 //_temperature.ChangeHeat((uid,temp), -energy, ignoreHeatResistance: true);
 
                 at.Temperature += energy / molarHeat;
 
-                if (MathF.Abs(energy / molarHeat) > 15)
+                if (MathF.Abs(energy / molarHeat) > 5)
                     _atmosphere.GetTileMixture(grid, xform.MapUid, neighborAtmoPosition, excite: true);
             }
             else
             {
-                float transferTemp = -temp.Temperature * 0.01f * temp.ThermalConductivity * ttc.ThermalConductivity * frameTime;
-                HeatContainerHelpers.AddHeat(ref temp, transferTemp);
+                if (temp.Temperature <= 300)
+                    continue;
+                float t = temp.Temperature;
+                float t4 = MathF.Min(t * t * t, 30000000000);
+                float radiatedPower = 0.000001f * t4 * temp.ThermalConductivity * ttc.ThermalConductivity * ttc.Infraredligtmult * 10f;
+                float heatLoss = -radiatedPower * frameTime;
+                HeatContainerHelpers.AddHeat(ref temp, heatLoss);
+                //float transferTemp = -temp.Temperature * 0.01f * temp.ThermalConductivity * ttc.ThermalConductivity * frameTime;
+                //HeatContainerHelpers.AddHeat(ref temp, transferTemp);
                 //_temperature.ChangeHeat((uid,temp), transferTemp, ignoreHeatResistance: true);
             }
         }
         //return differ;
     }
-    public float NearbyAtmoHeat(EntityUid uid, TemperatureComponent temp, TransformComponent xform, TransformComponent? gridXform, MapGridComponent mapGrid, SharedMapSystem _mapSystem, AtmosphereSystem _atmosphere)
+    public float NearbyAtmoHeat(EntityUid uid, TemperatureComponent temp, Vector2i wallPosition, TransformComponent xform, TransformComponent? gridXform, MapGridComponent mapGrid, SharedMapSystem _mapSystem, AtmosphereSystem _atmosphere)
     {
-        if (xform.GridUid == null) return 0;
-        Vector2i wallPosition = _mapSystem.TileIndicesFor(xform.GridUid.Value, mapGrid, xform.Coordinates);
         float res = 0;
 
         for (var i = 0; i < 4; i++)
         {
             var dir = (AtmosDirection)(1 << i);
             Vector2i neighborAtmoPosition = wallPosition.Offset(dir);
-            if (!_mapSystem.TryGetTile(mapGrid, neighborAtmoPosition, out Tile tile) || tile.IsEmpty == true) continue;
-            GasMixture? at = _atmosphere.GetTileMixture(xform.GridUid.Value, xform.MapUid, neighborAtmoPosition, excite: false);
+            if (!_mapSystem.TryGetTile(mapGrid, neighborAtmoPosition, out Tile tile) || tile.IsEmpty == true) continue;//{ res += temp.Temperature; continue; }
+            GasMixture? at = _atmosphere.GetTileMixture(grid, xform.MapUid, neighborAtmoPosition, excite: false);
             if (at == null || at.Immutable || at.TotalMoles < 5)
                 continue;
 
@@ -810,8 +858,8 @@ public sealed partial class TemperatureForStaticObjectsSystem : SharedTemperatur
     {
         // A grid changing parent changes its MapID; a thermal wall changing parent
         // may have moved to another grid. Ignore unrelated parent changes.
-        if (_entityManager.TryGetComponent(args.Entity, out MapGridComponent? mapGrid) ||
-            _entityManager.TryGetComponent(args.Entity, out TemperatureTransfererComponent? transferer))
+        if (!chunksUpdated && (_entityManager.TryGetComponent(args.Entity, out MapGridComponent? mapGrid) ||
+            _entityManager.TryGetComponent(args.Entity, out TemperatureTransfererComponent? transferer)))
         {
             _mapsDirty = true;
         }
@@ -1082,8 +1130,8 @@ public sealed partial class TemperatureForStaticObjectsSystem : SharedTemperatur
     {
         base.Update(frameTime);
 
-        debugStopwatch.Restart();
-        if (_mapsDirty || nextAtmoCheck < _timing.CurTime || nextUpdate < _timing.CurTime)
+        //debugStopwatch.Restart();
+        if (nextAtmoCheck < _timing.CurTime || nextUpdate < _timing.CurTime || _mapsDirty)
         {
             stpwtch.Restart();
             UpdateMaps();
@@ -1125,7 +1173,7 @@ public sealed partial class TemperatureForStaticObjectsSystem : SharedTemperatur
             }
             _sawmill.Debug("UpdateTime: " +" "+wallsAmount+" "+allWallsAmount+" "+ timeUsedSolver + " milliseconds");
         }
-        _sawmill.Debug("  Update: " + debugStopwatch.Elapsed.TotalMilliseconds + " milliseconds");
+        //_sawmill.Debug("  Update: " + debugStopwatch.Elapsed.TotalMilliseconds + " milliseconds");
     }
 
 
