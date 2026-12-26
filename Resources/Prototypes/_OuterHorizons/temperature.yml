@@ -85,6 +85,7 @@
     - isolatedWire
     tagsmults:
       isolatedWire: 10000
+      undergroundIW: 10000
 
 - type: entity
   abstract: true
@@ -131,3 +132,65 @@
     tags:
     - base
     - isolatedWire
+
+- type: entity
+  abstract: true
+  parent: BaseTemperatureTransferer
+  id: BaseThrusterTemperatureTransferer
+  name: base temp transferer for Thruster
+  description: transfers temperature through airtight objects. Thruster preset
+  components:
+  - type: Temperature
+    thermalConductivity: 10
+    temperature: 293.15
+    specificHeat: 500
+    massOverride: 250
+  - type: TemperatureTransferer
+    tc: 0.1
+    tags:
+    - base
+    - isolatedWire
+    tagsmults:
+      isolatedWire: 10
+
+
+
+- type: entity
+  abstract: true
+  parent: BaseCopperTemperatureTransferer
+  id: BaseCopperTemperatureTransfererUndergroundIsolatedWire
+  name: base temp transferer for copper underground isolated wire
+  description: transfers temperature through airtight objects. copper underground isolated wire
+  components:
+  - type: Temperature
+    massOverride: 25
+  - type: TemperatureTransferer
+    tc: 0.001
+    underground: true
+    tags:
+    - base
+    - undergroundIW
+    tagsmults:
+      undergroundIW: 10000
+      isolatedWire: 10000
+
+
+# - type: entity
+#   abstract: true
+#   parent: BaseCopperTemperatureTransferer
+#   id: BaseCopperTemperatureTransfererUndergroundIsolatedWireConnector
+#   name: base temp transferer for copper underground isolated wire Connector
+#   description: transfers temperature through airtight objects. copper underground isolated wire Connector
+#   components:
+#   - type: Temperature
+#     massOverride: 25
+#   - type: TemperatureTransferer
+#     tc: 1
+#     underground: true
+#     tags:
+#     - base
+#     - undergroundIW
+#     - isolatedWire
+#     tagsmults:
+#       undergroundIW: 10000
+#       isolatedWire: 10000

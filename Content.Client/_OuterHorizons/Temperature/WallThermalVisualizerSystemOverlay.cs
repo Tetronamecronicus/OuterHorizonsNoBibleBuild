@@ -32,14 +32,17 @@ public sealed partial class WallThermalVisualizerSystem : EntitySystem
     [Dependency] private SpriteSystem _spriteSystem = default!;
 
     private WallThermalVisualizerSystemOverlay? _overlay;
+    //private WallThermalVisualizerSystemOverlay? _overlayBelow;
     //private WallThermalVisualizerSystemDebugOverlay? _debugOverlay;
 
 
     public override void Initialize()
     {
-        base.Initialize();
+        base.Initialize();//OverlaySpace.WorldSpaceBelowFOV
         _overlay = new WallThermalVisualizerSystemOverlay(_entMan, _appearance, _eye, _transform, _resourceCache, _protoman, _spriteSystem);
         _overlayManager.AddOverlay(_overlay);
+        //_overlayBelow = new WallThermalVisualizerSystemOverlay(OverlaySpace.WorldSpaceEntities, _entMan, _appearance, _eye, _transform, _resourceCache, _protoman, _spriteSystem);
+        //_overlayManager.AddOverlay(_overlayBelow);
         //_debugOverlay = new WallThermalVisualizerSystemDebugOverlay(_entMan, _appearance, _eye, _transform, _resourceCache, _protoman);
         //_overlayManager.AddOverlay(_debugOverlay);
     }
@@ -80,10 +83,14 @@ public sealed partial class WallThermalVisualizerSystemOverlay : Overlay
     private readonly ShaderInstance _shader;
     private readonly Font _font;
     private bool debug = true;
-    public override OverlaySpace Space => OverlaySpace.WorldSpaceBelowFOV;
+    public override OverlaySpace Space => OverlaySpace.WorldSpaceBelowFOV | OverlaySpace.WorldSpaceEntities;
+
+    //public OverlaySpace overrideSpace = OverlaySpace.WorldSpaceBelowFOV;//OverlaySpace space,
     public WallThermalVisualizerSystemOverlay(IEntityManager entm, SharedAppearanceSystem shra, IEyeManager  eye, SharedTransformSystem shta, IResourceCache resourceCache, IPrototypeManager proto, SpriteSystem spriteSystem)
     {
         _entMan = entm;
+        //overrideSpace = space;
+
         _appearance = shra;
         _transform = shta;
         _eye = eye;
@@ -92,6 +99,7 @@ public sealed partial class WallThermalVisualizerSystemOverlay : Overlay
         _shader = proto.Index(UnshadedShader).InstanceUnique();
         var fontStack = new NotoFontFamilyStack(resourceCache);
         _font = fontStack.GetFont(10);
+        ZIndex = (int)Content.Shared.DrawDepth.DrawDepth.ThickWire+1;
     }
 
     protected override void Draw(in OverlayDrawArgs args)
@@ -99,7 +107,13 @@ public sealed partial class WallThermalVisualizerSystemOverlay : Overlay
         var handle = args.WorldHandle;
         handle.UseShader(_shader);
         var worldBounds = args.WorldBounds;
-
+        var invMatrix = args.Viewport.GetWorldToLocalMatrix();
+        if (args.Viewport.Eye == null){
+            handle.UseShader(null);
+            handle.SetTransform(Matrix3x2.Identity);
+            return;
+        }
+        var eyer = args.Viewport.Eye.Rotation;
         // Берем все сущности с Appearance и Transform (или добавьте свой маркерный компонент, если нужно фильтровать еще строже)
         var query = _entMan.EntityQueryEnumerator<AppearanceComponent, TemperatureComponent>();
 
@@ -114,21 +128,35 @@ public sealed partial class WallThermalVisualizerSystemOverlay : Overlay
 
             // Получаем текстуру первого слоя (Frame0)
 
-            var (worldPos, worldRot) = _transform.GetWorldPositionRotation(xform);
+            var (worldPos, worldRot, worldMatrix) = xform.GetWorldPositionRotationMatrix();
 
             // Отсекаем стены, которые находятся за пределами экрана игрока (для высокого FPS)
             if (!worldBounds.Enlarged(1.1f).Contains(worldPos))
                 continue;
             // Проверяем, есть ли у сущности данные о нагреве и больше ли они 0
-            if (!_appearance.TryGetData<float>(uid, WallThermalVisuals.HeatRatio, out var ratio, appearance) || ratio <= 0.001f)
+            if (!_appearance.TryGetData<float>(uid, WallThermalVisuals.HeatRatio, out var ratio, appearance) || ratio <= 0.001f || !_appearance.TryGetData<bool>(uid, WallThermalVisuals.Layer, out var layer, appearance) || layer != (args.Space == OverlaySpace.WorldSpaceEntities))
                 continue;
 
             var baseColor = GetThermalGlowColor(ratio);
             var alpha = MathHelper.Lerp(0.12f, 0.9f, MathF.Pow(ratio, 0.25f));
             var drawColor = baseColor.WithAlpha(alpha);
 
-            bool drawed = false;
+            //bool drawed = false;
 
+            var drawMatrix = xform.GridUid != null
+                ? worldMatrix * invMatrix
+                : invMatrix;
+            handle.UseShader(_shader);
+            handle.SetTransform(drawMatrix);
+            RenderSprite(
+                    (uid, sprite),
+                    drawMatrix,
+                    handle,
+                    eyer,
+                    worldRot,
+                    worldPos,
+                    drawColor);
+            /*
             //sprite.DirectionOverride.
             foreach (var ld in sprite.LayerData)
             {
@@ -184,19 +212,21 @@ public sealed partial class WallThermalVisualizerSystemOverlay : Overlay
                 handle.DrawTextureRect(texture, rotatedBox, drawColor);
                 drawed = true;
             }
+
+            */
             // _shader.SetParameter("thermalColor", drawColor);
             //_spriteSystem.RenderSprite((uid, sprite), handle, _eye.CurrentEye.Rotation, worldRot, worldPos);
 
 
-            if (drawed == false)
-            {
+            //if (drawed == false)
+            //{
 
-                var boxNT = Box2.CenteredAround(worldPos, Vector2.One);
-                var rotatedBoxNT = new Box2Rotated(boxNT, worldRot, worldPos);
+                //var boxNT = Box2.CenteredAround(worldPos, Vector2.One);
+                //var rotatedBoxNT = new Box2Rotated(boxNT, worldRot, worldPos);
 
                 //handle.DrawRect(rotatedBoxNT, drawColor);
 
-            }
+            //}
 
         }
 
@@ -241,6 +271,219 @@ public sealed partial class WallThermalVisualizerSystemOverlay : Overlay
 
         return ThermalGradientStops[^1].Color;
     }
+
+
+
+
+
+
+        // похуй блять, я скопировал код рендера спрайтов из робаста. я не собираюсь ебаться с этой хернёй и пытаться повторить их систему рендера спрайтов, мне похуй, я лучше возьму реальный способ.
+
+    public void RenderSprite(
+        Entity<SpriteComponent> sprite,
+        Matrix3x2 invMatrix,
+        in DrawingHandleWorld drawingHandle,
+        Angle eyeRotation,
+        Angle worldRotation,
+        Vector2 worldPosition,
+        Color drawColor)
+    {
+        RenderSprite(sprite,
+            invMatrix,
+            drawingHandle,
+            eyeRotation,
+            worldRotation,
+            worldPosition,
+            sprite.Comp.EnableDirectionOverride ? sprite.Comp.DirectionOverride : null,
+            drawColor
+            );
+    }
+
+    public void RenderSprite(
+        Entity<SpriteComponent> sprite,
+        Matrix3x2 invMatrix,
+        in DrawingHandleWorld drawingHandle,
+        Angle eyeRotation,
+        Angle worldRotation,
+        Vector2 worldPosition,
+        Direction? overrideDirection,
+        Color drawColor)
+    {
+
+        // TODO SPRITE RENDERING
+        // Add fast path for simple sprites.
+        // I.e., when a sprite is modified, check if it is "simple". If it is. cache texture information in a struct
+        // and use a fast path here.
+        // E.g., simple 1-directional, 1-layer sprites can basically become a direct texture draw call. (most in game items).
+        // Similarly, 1-directional multi-layer sprites can become a sequence of direct draw calls (most in game walls).
+
+        var angle = worldRotation + eyeRotation; // angle on-screen. Used to decide the direction of 4/8 directional RSIs
+        angle = angle.Reduced().FlipPositive();  // Reduce the angles to fix math shenanigans
+
+        var cardinal = Angle.Zero;
+
+        // If we have a 1-directional sprite then snap it to try and always face it south if applicable.
+        if (sprite.Comp is { NoRotation: false, SnapCardinals: true })
+            cardinal = angle.RoundToCardinalAngle();
+
+        // worldRotation + eyeRotation should be the angle of the entity on-screen. If no-rot is enabled this is just set to zero.
+        // However, at some point later the eye-matrix is applied separately, so we subtract -eye rotation for now:
+        //var entityMatrix = Matrix3Helpers.CreateTransform(new Vector2(0, 0), sprite.Comp.NoRotation ? -eyeRotation - worldRotation : -cardinal) * invMatrix;//Matrix3Helpers.CreateTransform(worldPosition, sprite.Comp.NoRotation ? -eyeRotation : worldRotation - cardinal);
+        //var spriteMatrix = Matrix3x2.Multiply(sprite.Comp.LocalMatrix, entityMatrix);
+//
+        //// Fast path for when all sprites use the same transform matrix
+        //if (!sprite.Comp.GranularLayersRendering)
+        //{
+        //    foreach (var layer in sprite.Comp.LayerData)
+        //    {
+        //        RenderLayer(sprite, invMatrix, layer, drawingHandle, ref spriteMatrix, angle, overrideDirection, drawColor);
+        //    }
+        //    return;
+        //}
+//
+        ////Default rendering (NoRotation = false)
+        //entityMatrix = invMatrix;//Matrix3Helpers.CreateTransform(worldPosition, worldRotation);
+        //var transformDefault = Matrix3x2.Multiply(sprite.Comp.LocalMatrix, entityMatrix);
+//
+        ////Snap to cardinals
+        //entityMatrix = Matrix3Helpers.CreateTransform(new Vector2(0, 0), -angle.RoundToCardinalAngle()) * invMatrix;//Matrix3Helpers.CreateTransform(worldPosition, worldRotation - );
+        //var transformSnap = Matrix3x2.Multiply(sprite.Comp.LocalMatrix, entityMatrix);
+//
+        ////No rotation
+        //entityMatrix = Matrix3Helpers.CreateTransform(new Vector2(0, 0), -eyeRotation - worldRotation) * invMatrix;//Matrix3Helpers.CreateTransform(worldPosition, -eyeRotation);
+        //var transformNoRot = Matrix3x2.Multiply(sprite.Comp.LocalMatrix, entityMatrix);
+
+        var entityMatrix = Matrix3Helpers.CreateTransform(worldPosition, sprite.Comp.NoRotation ? -eyeRotation : worldRotation - cardinal);
+        var spriteMatrix = Matrix3x2.Multiply(sprite.Comp.LocalMatrix, entityMatrix);
+
+        // Fast path for when all sprites use the same transform matrix
+        if (!sprite.Comp.GranularLayersRendering)
+        {
+            foreach (var layer in sprite.Comp.LayerData)
+            {
+                RenderLayer(sprite, invMatrix, layer, drawingHandle, ref spriteMatrix, angle, overrideDirection, drawColor);
+            }
+            return;
+        }
+
+        //Default rendering (NoRotation = false)
+        entityMatrix = Matrix3Helpers.CreateTransform(worldPosition, worldRotation);
+        var transformDefault = Matrix3x2.Multiply(sprite.Comp.LocalMatrix, entityMatrix);
+
+        //Snap to cardinals
+        entityMatrix = Matrix3Helpers.CreateTransform(worldPosition, worldRotation - angle.RoundToCardinalAngle());
+        var transformSnap = Matrix3x2.Multiply(sprite.Comp.LocalMatrix, entityMatrix);
+
+        //No rotation
+        entityMatrix = Matrix3Helpers.CreateTransform(worldPosition, -eyeRotation);
+        var transformNoRot = Matrix3x2.Multiply(sprite.Comp.LocalMatrix, entityMatrix);
+
+        foreach (var layer in sprite.Comp.LayerData)
+        {
+            switch (layer.RenderingStrategy)
+            {
+                case LayerRenderingStrategy.UseSpriteStrategy:
+                    RenderLayer(sprite, invMatrix, layer, drawingHandle, ref spriteMatrix, angle, overrideDirection, drawColor);
+                    break;
+                case LayerRenderingStrategy.Default:
+                    RenderLayer(sprite, invMatrix, layer, drawingHandle, ref transformDefault, angle, overrideDirection, drawColor);
+                    break;
+                case LayerRenderingStrategy.NoRotation:
+                    RenderLayer(sprite, invMatrix, layer, drawingHandle, ref transformNoRot, angle, overrideDirection, drawColor);
+                    break;
+                case LayerRenderingStrategy.SnapToCardinals:
+                    RenderLayer(sprite, invMatrix, layer, drawingHandle, ref transformSnap, angle, overrideDirection, drawColor);
+                    break;
+                default:
+                    //Log.Error($"Tried to render a layer with unknown rendering stragegy: {layer.RenderingStrategy}");
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Render a layer. This assumes that the input angle is between 0 and 2pi.
+    /// </summary>
+    private void RenderLayer(Entity<SpriteComponent> sprite, Matrix3x2 invMatrix, Robust.Client.GameObjects.SpriteComponent.Layer layer, in DrawingHandleWorld drawingHandle, ref Matrix3x2 spriteMatrix, Angle angle, Direction? overrideDirection, Color drawColor)
+    {
+        if (!layer.Visible || layer.Blank)
+            return;
+
+        var state = layer.ActualState;
+        var dir = state == null ? RsiDirection.South : Robust.Client.GameObjects.SpriteComponent.Layer.GetDirection(state.RsiDirections, angle);
+
+        // Set the drawing transform for this layer
+        layer.GetLayerDrawMatrix(dir, out var layerMatrix);
+
+        // The direction used to draw the sprite can differ from the one that the angle would naively suggest,
+        // due to direction overrides or offsets.
+        if (overrideDirection != null && state != null)
+            dir = overrideDirection.Value.Convert(state.RsiDirections);
+        dir = dir.OffsetRsiDir(layer.DirOffset);
+
+        Texture? atlasTexture = null;
+        Texture texture;
+        if (state != null)
+        {
+            atlasTexture = state.GetFrame(dir, layer.AnimationFrame);
+            texture = atlasTexture;
+        }
+        else
+        {
+            texture = layer.Texture ?? GetFallbackTexture();
+        }
+
+        // TODO SPRITE
+        // Refactor shader-param-layers to a separate layer type after layers are split into types & collections.
+        // I.e., separate Layer -> RsiLayer, TextureLayer, LayerCollection, SpriteLayer, and ShaderLayer
+        //if (layer.CopyToShaderParameters != null)
+        //{
+        //HandleShaderLayer(layer, texture, layer.CopyToShaderParameters);
+        //    return;
+        //}
+
+        // Set the drawing transform for this layer
+        var transformMatrix = Matrix3x2.Multiply(layerMatrix, spriteMatrix);
+        //var transformMatrix2 = Matrix3x2.Multiply(invMatrix, transformMatrix);
+        //Matrix3x2.Invert(invMatrix, out var m);
+
+        //drawingHandle.SetTransform(in transformMatrix);
+        //drawingHandle.SetTransform(in invMatrix);
+        drawingHandle.SetTransform(in transformMatrix);
+        //drawingHandle.SetTransform(in invMatrix);
+
+        //drawingHandle.UseShader(_shader2);
+        //if (layer.Shader != null)
+        //    drawingHandle.UseShader(layer.Shader);
+
+        var layerColor = sprite.Comp.Color * layer.Color;
+        var textureSize = texture.Size / (float)EyeManager.PixelsPerMeter;
+        var quad = Box2.FromDimensions(textureSize / -2, textureSize);
+
+
+        DebugTools.AssertNull(layer.Shader);
+        DebugTools.Assert(layerColor is { R: >= 0, G: >= 0, B: >= 0, A: >= 0 }, "Default shader should not be used with negative color modulation.");
+
+        // Negative color modulation values are by the default shader to disable light shading.
+        // Specifically we set colour = - 1 - colour
+        // This is good enough to ensure that non-negative values become negative & is trivially invertible.
+        layerColor = new(new Vector4(-1) - layerColor.RGBA);
+
+
+        if (atlasTexture != null)
+            drawingHandle.DrawTextureRect(atlasTexture, quad, drawColor);
+        else
+            drawingHandle.DrawTextureRectRegion(texture, quad, drawColor);
+
+        //if (layer.Shader != null)
+        //    drawingHandle.UseShader(null);
+    }
+
+    public Texture GetFallbackTexture()
+    {
+        return _resourceCache.GetFallback<TextureResource>().Texture;
+    }
+
 }
 
 /*

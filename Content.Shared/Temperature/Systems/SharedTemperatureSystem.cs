@@ -51,7 +51,7 @@ public abstract partial class SharedTemperatureSystem : EntitySystem
 
     private void OnMassDataChanged(Entity<TemperatureComponent> entity, ref MassDataChangedEvent args)
     {
-        entity.Comp.HeatCapacity = args.NewMass * entity.Comp.SpecificHeat;
+        entity.Comp.HeatCapacity = (entity.Comp.MassOverride==null?args.NewMass:entity.Comp.MassOverride.Value) * entity.Comp.SpecificHeat;
     }
 
     private void OnTemperatureChanged(Entity<TemperatureSpeedComponent> ent, ref TemperatureChangedEvent args)

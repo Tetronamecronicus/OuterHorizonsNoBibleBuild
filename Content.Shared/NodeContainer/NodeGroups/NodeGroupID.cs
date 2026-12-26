@@ -4,6 +4,7 @@ public enum NodeGroupID : byte
 {
     Default,
     HVPower,
+    TCPower,
     MVPower,
     Apc,
     AMEngine,

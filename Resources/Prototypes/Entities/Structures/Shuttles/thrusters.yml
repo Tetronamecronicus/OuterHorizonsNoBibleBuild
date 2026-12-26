@@ -1,6 +1,6 @@
 - type: entity
   id: BaseThruster
-  parent: BaseStructureDynamic
+  parent: [BaseStructureDynamic, BaseThrusterTemperatureTransferer]
   name: thruster
   description: A thruster that allows a shuttle to move.
   abstract: true
@@ -196,7 +196,7 @@
   - type: Thruster
     thrusterType: Angular
     requireSpace: false
-    thrust: 3200000
+    thrust: 160000
     machinePartThrust: Manipulator
   - type: Sprite
     # Listen I'm not the biggest fan of the sprite but it was the most appropriate thing I could find.

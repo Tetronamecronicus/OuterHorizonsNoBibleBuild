@@ -11,7 +11,8 @@ namespace Content.Shared._OuterHorizons.Temperature;
 public enum WallThermalVisuals : byte
 {
     HeatRatio, // Значение от 0.0 (холодная) до 1.0 (раскалена до максимума)
-    Temperature
+    Temperature,
+    Layer
 }
 
 

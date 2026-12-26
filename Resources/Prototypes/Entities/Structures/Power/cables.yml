@@ -90,7 +90,7 @@
             max: 1
   - type: CableVisualizer
     statePrefix: hvcable_
-  # TODO make this change on power
+  # TODO make this change on power#
   - type: AmbientSound
     enabled: false
     volume: -14

@@ -36,6 +36,10 @@ stack-hv-cable = {$amount ->
     [1] hv cable
     *[other] hv cables
 }
+stack-temperature-cable = {$amount ->
+    [1] temperature cable
+    *[other] temperature cables
+}
 stack-explosive-cord = {$amount ->
     [1] explosive cord
     *[other] explosive cords

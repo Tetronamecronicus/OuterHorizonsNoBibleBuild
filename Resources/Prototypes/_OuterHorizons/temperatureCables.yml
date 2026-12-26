@@ -1,0 +1,250 @@
+- type: stack
+  parent: BaseMediumStack
+  id: TemperatureCableIsolated
+  name: stack-temperature-cable
+  icon: { sprite: "/Textures/Objects/Tools/cable-coils.rsi", state: coilhv-30 }
+  spawn: TemperatureCableStack1
+
+- type: stack
+  parent: BaseMediumStack
+  id: TemperatureCableIsolatedConnector
+  name: stack-temperature-cable-connector
+  icon: { sprite: "/Textures/Objects/Tools/cable-coils.rsi", state: coilhv-30 }
+  spawn: TemperatureCableConnectorStack1
+
+- type: entity
+  id: TCableStack
+  parent: CableStack
+  name: Temperature cable coil
+  suffix: Full
+  description: TemperatureCable
+  components:
+  - type: Stack
+    stackType: TemperatureCableIsolated
+    baseLayer: base
+    layerStates:
+    - coilhv-10
+    - coilhv-20
+    - coilhv-30
+  - type: Sprite
+    state: coilhv-30
+    layers:
+    - state: coilhv-30
+      map: ["base"]
+  - type: Item
+    heldPrefix: coiltc
+  - type: CablePlacer
+    cablePrototypeID: TemperatureCableIsolated
+    blockingWireType: TemperatureCable
+  - type: Solution
+    solution:
+      reagents:
+      - ReagentId: Iron
+        Quantity: 2.5
+      - ReagentId: Copper
+        Quantity: 2
+      - ReagentId: Carbon #steel-reinforced
+        Quantity: 0.5
+
+- type: entity
+  parent: TCableStack
+  id: TemperatureCableStack10
+  suffix: 10
+  components:
+  - type: Sprite
+    state: coilhv-10
+  - type: Stack
+    count: 10
+
+- type: entity
+  parent: TCableStack
+  id: TemperatureCableStack1
+  suffix: 1
+  components:
+  - type: Sprite
+    state: coilhv-10
+  - type: Stack
+    count: 1
+
+
+
+
+
+
+# - type: entity
+#   id: TCCableStack
+#   parent: CableStack
+#   name: Temperature cable Connecor coil
+#   suffix: Full
+#   description: TemperatureCableConnector
+#   components:
+#   - type: Stack
+#     stackType: TemperatureCableIsolatedConnector
+#     baseLayer: base
+#     layerStates:
+#     - coilhv-10
+#     - coilhv-20
+#     - coilhv-30
+#   - type: Sprite
+#     state: coilhv-30
+#     layers:
+#     - state: coilhv-30
+#       map: ["base"]
+#   - type: Item
+#     heldPrefix: coiltc
+#   - type: CablePlacer
+#     cablePrototypeID: TemperatureCableIsolatedConnector
+#     blockingWireType: TemperatureCable
+#   - type: Solution
+#     solution:
+#       reagents:
+#       - ReagentId: Iron
+#         Quantity: 2.5
+#       - ReagentId: Copper
+#         Quantity: 2
+#       - ReagentId: Carbon #steel-reinforced
+#         Quantity: 0.5
+
+# - type: entity
+#   parent: TCCableStack
+#   id: TemperatureCableConnectorStack10
+#   suffix: 10
+#   components:
+#   - type: Sprite
+#     state: coilhv-10
+#   - type: Stack
+#     count: 10
+
+# - type: entity
+#   parent: TCCableStack
+#   id: TemperatureCableConnectorStack1
+#   suffix: 1
+#   components:
+#   - type: Sprite
+#     state: coilhv-10
+#   - type: Stack
+#     count: 1
+
+
+
+
+
+- type: entity
+  abstract: true
+  id: TemperatureCablePhysBase
+  placement:
+    mode: SnapgridCenter
+  components:
+  - type: Visibility
+    layer: 1
+  - type: Cable
+    cuttingDelay: 1
+  - type: Clickable
+  - type: InteractionOutline
+  - type: Transform
+    anchored: true
+    noRot: true
+    # TODO: Remove both of these, same with CollideOnAnchor
+  - type: Physics
+    bodyType: Static
+    canCollide: false
+  - type: Fixtures
+  - type: CollideOnAnchor
+  - type: Appearance
+
+- type: entity
+  abstract: true
+  parent: [ TemperatureCablePhysBase, StructureHealthContainerWeak ] # contains electricity :o)
+  id: TemperatureCableBase
+  components:
+  - type: Visibility
+    layer: 1
+  - type: Sprite
+    drawdepth: ThinWire
+    visible: false
+  - type: Damageable
+    damageModifierSet: RodMetalMod
+  - type: Destructible
+    thresholds:
+    - trigger: *DamageContainerWeak
+      behaviors:
+      - !type:PlaySoundBehavior
+        sound:
+          path: /Audio/Effects/cig_snuff.ogg # Temporary but fits weirdly well
+  - type: SubFloorHide
+  - type: CableVis
+    node: power
+  - type: RCDDeconstructable
+    cost: 2
+    delay: 0
+    fx: EffectRCDConstruct0
+
+- type: entity
+  parent: [ TemperatureCableBase, BaseCopperTemperatureTransfererUndergroundIsolatedWire]
+  id: TemperatureCableIsolated
+  name: Temperature cable Isolated
+  description: Isolated temperature cable
+  components:
+  - type: Sprite
+    sprite: _OuterHorizons/Structures/Power/Cables/tc_cable.rsi
+    state: hvcable_0
+    drawdepth: ThickWire
+  - type: Icon
+    sprite: _OuterHorizons/Structures/Power/Cables/tc_cable.rsi
+    state: hvcable_4
+  - type: Cable
+    cableDroppedOnCutPrototype: TemperatureCableStack1
+    cableType: TemperatureCable
+  - type: NodeContainer
+    nodes:
+      power:
+        !type:CableNode
+        nodeGroupID: TCPower
+  - type: Destructible
+    thresholds:
+    - trigger: &DamageContainerWeak
+        !type:DamageTrigger
+        damage: 60
+      behaviors:
+      - !type:SpawnEntitiesBehavior
+        spawn:
+          TemperatureCableStack1:
+            min: 1
+            max: 1
+  - type: CableVisualizer
+    statePrefix: hvcable_
+
+
+# - type: entity
+#   parent: [ TemperatureCableBase, BaseCopperTemperatureTransfererUndergroundIsolatedWireConnector]
+#   id: TemperatureCableIsolatedConnector
+#   name: Temperature cable Isolated connector
+#   description: Isolated temperature cable connector
+#   components:
+#   - type: Sprite
+#     sprite: Structures/Power/Cables/hv_cable.rsi
+#     state: hvcable_0
+#     drawdepth: ThickWire
+#   - type: Icon
+#     sprite: Structures/Power/Cables/hv_cable.rsi
+#     state: hvcable_4
+#   - type: Cable
+#     cableDroppedOnCutPrototype: TemperatureCableConnectorStack1
+#     cableType: TemperatureCable
+#   - type: NodeContainer
+#     nodes:
+#       power:
+#         !type:CableNode
+#         nodeGroupID: TCPower
+#   - type: Destructible
+#     thresholds:
+#     - trigger: *DamageContainerWeak
+#       behaviors:
+#       - !type:SpawnEntitiesBehavior
+#         spawn:
+#           TemperatureCableConnectorStack1:
+#             min: 1
+#             max: 1
+#   - type: CableVisualizer
+#     statePrefix: hvcable_
+

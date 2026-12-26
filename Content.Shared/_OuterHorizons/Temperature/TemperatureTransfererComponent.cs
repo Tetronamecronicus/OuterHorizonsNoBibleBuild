@@ -27,5 +27,8 @@ public sealed partial class TemperatureTransfererComponent : Component
 
     [DataField("icmult")]
     public float Infraredligtmult = 1;
+
+    [DataField("underground")]
+    public bool underground = false;
 }
 

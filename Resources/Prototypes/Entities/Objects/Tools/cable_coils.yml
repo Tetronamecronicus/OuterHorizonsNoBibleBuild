@@ -70,7 +70,7 @@
         Quantity: 2.5
       - ReagentId: Copper
         Quantity: 2
-      - ReagentId: Carbon #steel-reinforced
+      - ReagentId: Carbon #steel-reinforced#
         Quantity: 0.5
 
 - type: entity

@@ -29,6 +29,7 @@ using Content.Server.Temperature.Systems;
 using Content.Shared.Mobs;
 using Content.Shared._OuterHorizons.Temperature;
 using System.Linq;
+using Robust.Shared.Enums;
 
 
 namespace Content.Server._OuterHorizons.Temperature;
@@ -385,10 +386,25 @@ public sealed class GridTemperatureContainer
                 // to the count, even if it is not a thermal wall.
                 anchoredCount++;
 
-                if (_wallRuntimeByUid.TryGetValue(anchoredUid, out var neighbor))
+                if (_wallRuntimeByUid.TryGetValue(anchoredUid, out var neighbor)
+                 && neighbor.TTC.underground == wall.TTC.underground)
                     wall.Neighbors.Add(BuildThermalNeighbor(wall, neighbor));
             }
         }
+        var anchoredEntitiesBelow = mapSystem.GetAnchoredEntities((grid, gridComponent), wall.Position);
+
+        foreach (var anchoredUid in anchoredEntitiesBelow)
+        {
+            // Keep the original semantics: every anchored entity contributes
+            // to the count, even if it is not a thermal wall.
+            if (anchoredUid == wall.Uid) continue;
+
+            anchoredCount++;
+
+            if (_wallRuntimeByUid.TryGetValue(anchoredUid, out var neighbor))
+                wall.Neighbors.Add(BuildThermalNeighbor(wall, neighbor));
+        }
+
 
         wall.AnchoredNeighborCount = anchoredCount;
     }
@@ -579,6 +595,7 @@ public sealed class GridTemperatureContainer
                 runtime.LastGlowRatio = ratio;
                 _appearance.SetData(uid, WallThermalVisuals.HeatRatio, ratio);
             }
+            _appearance.SetData(uid, WallThermalVisuals.Layer, ttc.underground);
         }
 
         currentProcessingWall = null;
@@ -704,10 +721,10 @@ public sealed class GridTemperatureContainer
         //if (!_entityManager.TryGetComponent(grid, out GridAtmosphereComponent? gridAtmos))
         //    return 0;
         //float differ = 0;
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < (ttc.underground ? 1 : 4); i++)
         {
             var dir = (AtmosDirection)(1 << i);
-            Vector2i neighborAtmoPosition = wallPosition.Offset(dir);
+            Vector2i neighborAtmoPosition = ttc.underground ? wallPosition : wallPosition.Offset(dir);
             _mapSystem.TryGetTile(mapGrid, neighborAtmoPosition, out Tile tile);
             bool considerSpace = false;
             considerSpace = tile.IsEmpty;
@@ -743,7 +760,7 @@ public sealed class GridTemperatureContainer
 
                 var maxEnergy = diff * (wallCap * molarHeat) / (wallCap + molarHeat);
 
-                var energy = Math.Clamp(diff * temp.ThermalConductivity * ttc.ThermalConductivity * ttc.Infraredligtmult * frameTime * 10 * 2, -MathF.Abs(maxEnergy), MathF.Abs(maxEnergy));
+                var energy = Math.Clamp(diff * temp.ThermalConductivity * ttc.ThermalConductivity * ttc.Infraredligtmult * frameTime * 10 * 5, -MathF.Abs(maxEnergy), MathF.Abs(maxEnergy));
 
                 HeatContainerHelpers.AddHeat(ref temp, -energy);
                 //_temperature.ChangeHeat((uid,temp), -energy, ignoreHeatResistance: true);
@@ -947,7 +964,7 @@ public sealed partial class TemperatureForStaticObjectsSystem : SharedTemperatur
     private void OnTemperatureChanged(EntityUid uid, TemperatureComponent comp, ref TemperatureChangedEvent args)
     {
         if(currentProcessingWall != null && uid == currentProcessingWall) return;
-        if(args.TemperatureDelta >= 1f)
+        if(args.TemperatureDelta >= 0.5f)
         {
             if (!_entityManager.TryGetComponent(uid, out TemperatureTransfererComponent? ttc) || !_entityManager.TryGetComponent(uid, out TransformComponent? xform))
                 return;
